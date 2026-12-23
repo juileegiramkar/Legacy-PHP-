@@ -1,4 +1,6 @@
-import { PORTS } from './stack';
+import { BASE_PORT } from './global-setup';
+
+const PORTS = { legacy: BASE_PORT + 1, service: BASE_PORT + 2, stripe: BASE_PORT + 3 };
 
 export interface Reply {
   status: number;
@@ -73,4 +75,8 @@ export async function cartWith(send: Send, items: [productId: number, quantity: 
   }
   if (coupon) await send('POST', `/api/carts/${body.id}/coupon`, { code: coupon });
   return body.id;
+}
+
+export async function stripeCharges(): Promise<{ id: string; amount: number; cartId: string }[]> {
+  return (await fetch(`http://127.0.0.1:${PORTS.stripe}/stub/charges`)).json() as never;
 }

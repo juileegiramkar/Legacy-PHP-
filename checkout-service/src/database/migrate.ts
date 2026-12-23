@@ -9,9 +9,10 @@ const LOCK_ID = 727274;
 /**
  * Applies the service's own migrations. Laravel still owns the shared tables;
  * these files only add to them. A file that starts with "-- no transaction" is
- * run one statement at a time, which CREATE INDEX CONCURRENTLY needs.
+ * run one statement at a time, which CREATE INDEX CONCURRENTLY needs. An
+ * argument limits the run to files with that prefix.
  */
-async function migrate() {
+async function migrate(only = '') {
   const client = new Client({ connectionString: loadConfig().databaseUrl });
   await client.connect();
   try {
@@ -20,7 +21,7 @@ async function migrate() {
     const { rows } = await client.query<{ name: string }>('SELECT name FROM service_migrations');
     const applied = new Set(rows.map((row) => row.name));
 
-    for (const name of readdirSync(DIRECTORY).filter((file) => file.endsWith('.sql')).sort()) {
+    for (const name of readdirSync(DIRECTORY).filter((file) => file.startsWith(only) && file.endsWith('.sql')).sort()) {
       if (applied.has(name)) continue;
       const sql = readFileSync(path.join(DIRECTORY, name), 'utf8');
       const record = () => client.query('INSERT INTO service_migrations (name) VALUES ($1)', [name]);
@@ -40,7 +41,7 @@ async function migrate() {
   }
 }
 
-migrate().catch((error) => {
+migrate(process.argv[2]).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
