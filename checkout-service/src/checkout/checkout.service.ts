@@ -47,7 +47,8 @@ const SAFE_RETRY_WINDOW = '23 hours';
  *   3. settle  – one transaction marks the order paid, or undoes step 1
  *
  * If step 2 gives no clear answer the attempt stays unresolved and keeps the
- * cart. A retry, or the recovery job, repeats steps 2 and 3 for the same order.
+ * cart. A retry or the recovery job repeats steps 2 and 3 for the same order,
+ * unless Stripe's webhook reports the outcome first.
  */
 @Injectable()
 export class CheckoutService {
@@ -83,9 +84,11 @@ export class CheckoutService {
       [this.config.recoveryDelaySeconds, SAFE_RETRY_WINDOW],
     );
     for (const row of rows) {
-      await this.chargeAndSettle(row.idempotency_key, await this.chargeFor(row.order_id, this.db)).catch((error: Error) =>
-        console.error(`recovery of order ${row.order_id} failed, will try again:`, error.message),
-      );
+      try {
+        await this.chargeAndSettle(row.idempotency_key, await this.chargeFor(row.order_id, this.db));
+      } catch (error) {
+        console.error(`recovery of order ${row.order_id} failed, will try again:`, (error as Error).message);
+      }
     }
     return rows.length;
   }
@@ -194,59 +197,74 @@ export class CheckoutService {
 
   private async chargeAndSettle(key: string, charge: Charge): Promise<CheckoutResponse> {
     const result = await this.payments.charge(charge);
-    if (result.outcome === 'unknown') {
-      console.error(`payment for order ${charge.orderId} is unresolved: ${result.reason}`);
-      await this.db.query(
-        `UPDATE checkout_attempts SET status = 'unresolved', recover_after = now() + make_interval(secs => $2)
-         WHERE idempotency_key = $1 AND status = 'in_progress'`,
-        [key, this.config.recoveryDelaySeconds],
-      );
-      throw apiError(502, 'Payment provider unavailable. Please retry.');
+    if (result.outcome !== 'unknown') return this.settle(charge.orderId, result);
+
+    console.error(`payment for order ${charge.orderId} is unresolved: ${result.reason}`);
+    const { rowCount } = await this.db.query(
+      `UPDATE checkout_attempts SET status = 'unresolved', recover_after = now() + make_interval(secs => $2)
+       WHERE idempotency_key = $1 AND order_id = $3 AND status = 'in_progress'`,
+      [key, this.config.recoveryDelaySeconds, charge.orderId],
+    );
+    if (!rowCount) {
+      // A webhook settled the order while we were waiting for the lost answer.
+      const order = await this.orders.show(charge.orderId);
+      if (order.status === 'paid') return { status: 201, body: order, replayed: false };
     }
-    return this.settle(key, charge, result);
+    throw apiError(502, 'Payment provider unavailable. Please retry.');
   }
 
-  private settle(
-    key: string,
-    { orderId, cartId }: Charge,
-    result: Exclude<ChargeResult, { outcome: 'unknown' }>,
-  ): Promise<CheckoutResponse> {
+  /**
+   * Records how a payment ended. The request that made it, the recovery job and
+   * Stripe's webhook may all report the same payment, in any order. The first
+   * one settles the order and the others change nothing.
+   */
+  async settle(orderId: string, result: Exclude<ChargeResult, { outcome: 'unknown' }>): Promise<CheckoutResponse> {
     return this.db.transaction(async (tx) => {
-      const { rows } = await tx.query<AttemptRow>(
-        'SELECT status, response_status, response_body FROM checkout_attempts WHERE idempotency_key = $1 FOR UPDATE',
-        [key],
+      const { rows } = await tx.query<AttemptRow & { idempotency_key: string }>(
+        `SELECT idempotency_key, status, response_status, response_body
+         FROM checkout_attempts WHERE order_id = $1 FOR UPDATE`,
+        [orderId],
       );
       const attempt = rows[0];
       if (attempt?.status === 'completed') {
-        return { status: attempt.response_status, body: attempt.response_body, replayed: true };
+        this.warnIfPaidAfterFailure(orderId, result, attempt.response_status !== 201);
+        return { status: attempt.response_status, body: attempt.response_body, replayed: false };
       }
 
-      // Only the first settlement finds the order pending; a late one changes nothing.
       const paid = result.outcome === 'paid';
-      const { rowCount } = await tx.query(
+      const { rows: settled } = await tx.query<{ cart_id: string }>(
         `UPDATE orders SET status = $2, payment_intent_id = $3, updated_at = now() AT TIME ZONE 'utc'
-         WHERE id = $1 AND status = 'pending'`,
+         WHERE id = $1 AND status = 'pending' RETURNING cart_id`,
         [orderId, paid ? 'paid' : 'payment_failed', paid ? result.paymentIntentId : null],
       );
-      if (rowCount) {
+      if (settled[0]) {
         if (!paid) await this.moveStock(tx, orderId, 1, 'payment_failed');
-        await this.setCartStatus(tx, cartId, paid ? 'converted' : 'open');
+        await this.setCartStatus(tx, settled[0].cart_id, paid ? 'converted' : 'open');
       }
 
+      const order = await this.orders.show(orderId, tx);
+      this.warnIfPaidAfterFailure(orderId, result, order.status === 'payment_failed');
       const status = paid ? 201 : result.status;
-      const body = paid ? await this.orders.show(orderId, tx) : { message: result.message };
-      if (key.startsWith('cart:')) {
+      const body = paid ? order : { message: result.message };
+      if (attempt?.idempotency_key.startsWith('cart:')) {
         // Nobody can ask for this response again: the next request is judged by the cart's status.
-        await tx.query('DELETE FROM checkout_attempts WHERE idempotency_key = $1', [key]);
+        await tx.query('DELETE FROM checkout_attempts WHERE order_id = $1', [orderId]);
       } else {
         await tx.query(
           `UPDATE checkout_attempts SET status = 'completed', response_status = $2, response_body = $3
-           WHERE idempotency_key = $1`,
-          [key, status, JSON.stringify(body)],
+           WHERE order_id = $1`,
+          [orderId, status, JSON.stringify(body)],
         );
       }
       return { status, body, replayed: false };
     });
+  }
+
+  /** Should never happen. If it does, someone has paid for an order that was given up, and needs a refund. */
+  private warnIfPaidAfterFailure(orderId: string, result: ChargeResult, failed: boolean): void {
+    if (result.outcome === 'paid' && failed) {
+      console.error(`order ${orderId} failed but payment ${result.paymentIntentId} succeeded: refund it by hand`);
+    }
   }
 
   private async chargeFor(orderId: string, db: Queryable): Promise<Charge> {

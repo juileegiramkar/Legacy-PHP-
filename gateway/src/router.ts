@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import type { FlagCache } from './flags';
-import type { RouteMatch } from './routes';
+import type { Endpoint, RouteMatch } from './routes';
 
 export type Backend = 'legacy' | 'service';
 
@@ -22,15 +22,16 @@ export class Router {
 
   async choose(route: RouteMatch | undefined, body: Buffer): Promise<Backend> {
     if (!route) return 'legacy';
-    if (route.endpoint !== 'checkout.create') return this.byFlag(route, route.id);
+    if (route.endpoint === 'webhooks.stripe') return 'service';
+    if (route.endpoint !== 'checkout.create') return this.byFlag(route.endpoint, route.id);
 
     const cartId = cartIdFrom(body);
-    const choice = this.byFlag(route, cartId ?? '');
+    const choice = this.byFlag(route.endpoint, cartId ?? '');
     return cartId ? this.pin(cartId, choice) : choice;
   }
 
-  private byFlag(route: RouteMatch, key: string = randomUUID()): Backend {
-    return bucket(key) < this.flags.percent(route.endpoint) ? 'service' : 'legacy';
+  private byFlag(endpoint: Endpoint, key: string = randomUUID()): Backend {
+    return bucket(key) < this.flags.percent(endpoint) ? 'service' : 'legacy';
   }
 
   /**

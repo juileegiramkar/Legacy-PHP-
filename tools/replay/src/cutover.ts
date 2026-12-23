@@ -35,7 +35,7 @@ const STEPS: { name: string; flags: Record<string, number> }[] = [
 async function main() {
   resetDatabase(DATABASE, true);
   migrateService(DATABASE);
-  const stack = await startServers({ database: DATABASE, basePort: 38000, redisUrl: 'redis://127.0.0.1:6379/3' });
+  const stack = await startServers({ database: DATABASE, basePort: 38000, webhooks: true, redisUrl: 'redis://127.0.0.1:6379/3' });
   const db = new Client({ connectionString: databaseUrl(DATABASE) });
   await db.connect();
   const setFlags = async (flags: Record<string, number>) => {
@@ -101,6 +101,7 @@ async function main() {
       '- every reply had the expected status, and every session got exactly one order',
       '- each cart has exactly one paid order and one Stripe payment, for the same amount',
       '- the order total equals the last quote the shopper saw',
+      '- Stripe’s webhook for every payment was accepted, twice each, whichever version took the payment',
       '- no order is pending, and stock fell by exactly what was sold',
       '',
       'The traffic is generated from a fixed seed, not recorded from real customers, and Stripe is the local stub.',
@@ -147,6 +148,8 @@ async function checkBooks(db: Client, stripeUrl: string, outcomes: Outcome[], st
       problems.push(`cart ${cartId}: payments at Stripe: ${JSON.stringify(cartCharges)}`);
     }
   }
+  const webhooks = (await (await fetch(`${stripeUrl}/stub/webhooks`)).json()) as { accepted: number; refused: number };
+  if (webhooks.accepted !== charges.length * 2) problems.push(`webhooks: ${JSON.stringify(webhooks)} for ${charges.length} payments`);
   if (charges.length !== outcomes.length) problems.push(`${charges.length} payments for ${outcomes.length} carts`);
 
   const sold = orders.reduce((sum, order) => sum + order.units, 0);

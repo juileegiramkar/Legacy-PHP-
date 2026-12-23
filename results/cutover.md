@@ -17,15 +17,16 @@ Flags moved while 8 shoppers kept buying, 100 sessions per step:
 
 | Requests | PHP | Service |
 | --- | --- | --- |
-| cart | 3004 | 1664 |
-| quote | 596 | 1395 |
-| checkout | 720 | 223 |
+| cart | 3070 | 1598 |
+| quote | 632 | 1359 |
+| checkout | 729 | 214 |
 
 Checked at the end:
 
 - every reply had the expected status, and every session got exactly one order
 - each cart has exactly one paid order and one Stripe payment, for the same amount
 - the order total equals the last quote the shopper saw
+- Stripe’s webhook for every payment was accepted, twice each, whichever version took the payment
 - no order is pending, and stock fell by exactly what was sold
 
 The traffic is generated from a fixed seed, not recorded from real customers, and Stripe is the local stub.

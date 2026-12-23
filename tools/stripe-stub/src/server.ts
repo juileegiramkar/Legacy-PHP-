@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import http from 'node:http';
 
 export interface Charge {
@@ -21,12 +22,29 @@ interface StoredResponse {
  * Payment methods: Stripe's own test ids, plus `pm_stub_drop_<n>`, which takes
  * the payment but cuts the connection on the first n requests, so the caller
  * cannot tell whether the charge went through.
+ *
+ * With `webhook` set it also reports each successful payment as a signed event.
+ * Events are sent twice and without waiting, so they race the API's own answer,
+ * as they can with Stripe.
  */
-export function createStripeStub(options: { latencyMs?: number } = {}): http.Server {
+export function createStripeStub(
+  options: { latencyMs?: number; webhook?: { url: string; secret: string } } = {},
+): http.Server {
+  const webhooks = { accepted: 0, refused: 0 };
   let charges: Charge[] = [];
   let sequence = 0;
   const stored = new Map<string, StoredResponse>();
   const drops = new Map<string, number>();
+
+  async function sendEvent(payment: object): Promise<void> {
+    const { url, secret } = options.webhook!;
+    const body = JSON.stringify({ id: `evt_stub_${sequence}`, object: 'event', type: 'payment_intent.succeeded', data: { object: payment } });
+    const time = Math.floor(Date.now() / 1000);
+    const signature = `t=${time},v1=${createHmac('sha256', secret).update(`${time}.${body}`).digest('hex')}`;
+    const headers = { 'content-type': 'application/json', 'stripe-signature': signature };
+    const ok = await fetch(url, { method: 'POST', headers, body }).then((response) => response.ok, () => false);
+    webhooks[ok ? 'accepted' : 'refused']++;
+  }
 
   function createPayment(params: URLSearchParams): { status: number; body: object } {
     const method = params.get('payment_method') ?? '';
@@ -41,8 +59,15 @@ export function createStripeStub(options: { latencyMs?: number } = {}): http.Ser
       return { status: 400, body: { error } };
     }
     const id = `pi_stub_${++sequence}`;
-    if (!needsAction) charges.push({ id, amount, cartId: params.get('metadata[cart_id]') });
-    return { status: 200, body: { id, object: 'payment_intent', amount, currency: 'usd', status: needsAction ? 'requires_action' : 'succeeded' } };
+    const metadata = Object.fromEntries(
+      ['cart_id', 'order_id'].flatMap((name) => (params.has(`metadata[${name}]`) ? [[name, params.get(`metadata[${name}]`)]] : [])),
+    );
+    const payment = { id, object: 'payment_intent', amount, currency: 'usd', status: needsAction ? 'requires_action' : 'succeeded', metadata };
+    if (!needsAction) {
+      charges.push({ id, amount, cartId: metadata.cart_id ?? null });
+      if (options.webhook) for (let copy = 0; copy < 2; copy++) void sendEvent(payment);
+    }
+    return { status: 200, body: payment };
   }
 
   return http.createServer(async (req, res) => {
@@ -50,6 +75,7 @@ export function createStripeStub(options: { latencyMs?: number } = {}): http.Ser
       res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(body));
 
     if (req.url === '/stub/charges') return send(200, charges);
+    if (req.url === '/stub/webhooks') return send(200, webhooks);
     if (req.url === '/stub/reset') {
       charges = [];
       stored.clear();

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import Stripe from 'stripe';
+import { apiError } from '../common/errors';
 import { CONFIG, type Config } from '../config';
 
 export interface Charge {
@@ -24,11 +25,13 @@ const TIMEOUT_MS = 10_000;
 @Injectable()
 export class PaymentsService {
   private readonly stripe: Stripe;
+  private readonly webhookSecret: string | undefined;
 
   constructor(@Inject(CONFIG) config: Config) {
     if (!/^(sk|rk)_test_/.test(config.stripeSecretKey)) {
       throw new Error('STRIPE_SECRET_KEY must be a Stripe test-mode key (sk_test_…)');
     }
+    this.webhookSecret = config.stripeWebhookSecret;
     const base = config.stripeApiBase ? new URL(config.stripeApiBase) : undefined;
     this.stripe = new Stripe(config.stripeSecretKey, {
       timeout: TIMEOUT_MS,
@@ -62,6 +65,18 @@ export class PaymentsService {
         return { outcome: 'rejected', status: 422, message: 'The payment method is invalid.' };
       }
       return { outcome: 'unknown', reason: (error as Error).message };
+    }
+  }
+
+  /** The event if Stripe signed it within the last five minutes, otherwise null. */
+  verifyEvent(rawBody: Buffer | undefined, signature: string | undefined): Stripe.Event | null {
+    if (!this.webhookSecret) throw apiError(503, 'Webhooks are not configured.');
+    if (!rawBody || !signature) return null;
+    try {
+      return this.stripe.webhooks.constructEvent(rawBody, signature, this.webhookSecret);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeSignatureVerificationError) return null;
+      throw error;
     }
   }
 }

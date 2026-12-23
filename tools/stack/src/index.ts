@@ -10,10 +10,15 @@ export interface StackOptions {
   /** Load the 500k-row trading history as well as the fixed catalogue. */
   history?: boolean;
   phpWorkers?: number;
+  /** Have the Stripe stub report payments through the gateway as webhooks too. */
+  webhooks?: boolean;
   /** Extra settings for the service. */
   serviceEnv?: Record<string, string>;
   redisUrl?: string;
 }
+
+/** What the service in this stack expects webhooks to be signed with. */
+export const WEBHOOK_SECRET = 'whsec_stub';
 
 export interface Stack {
   urls: Record<'legacy' | 'service' | 'stripe' | 'gateway', string>;
@@ -86,7 +91,11 @@ export async function startServers(options: StackOptions): Promise<Stack> {
     }
   };
 
-  run('node', ['tools/stripe-stub/dist/main.js'], ROOT, { ...process.env, PORT: String(basePort + 3) });
+  run('node', ['tools/stripe-stub/dist/main.js'], ROOT, {
+    ...process.env,
+    PORT: String(basePort + 3),
+    ...(options.webhooks && { WEBHOOK_URL: `${urls.gateway}/api/webhooks/stripe`, WEBHOOK_SECRET }),
+  });
   run(
     'php',
     ['-S', `127.0.0.1:${basePort + 1}`, '../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php'],
@@ -100,6 +109,7 @@ export async function startServers(options: StackOptions): Promise<Stack> {
     REDIS_URL: redisUrl,
     STRIPE_SECRET_KEY: 'sk_test_stub',
     STRIPE_API_BASE: urls.stripe,
+    STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
     ...options.serviceEnv,
   });
   run('node', ['gateway/dist/main.js'], ROOT, {

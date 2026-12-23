@@ -8,6 +8,8 @@ export interface Config {
   stripeSecretKey: string;
   /** Only set to use the local stub. */
   stripeApiBase: string | undefined;
+  /** Signing secret of the webhook endpoint (whsec_…). Without it, webhooks are refused. */
+  stripeWebhookSecret: string | undefined;
   /** How long an unfinished checkout is left to its owner before recovery takes it. */
   recoveryDelaySeconds: number;
   recoveryIntervalMs: number;
@@ -24,6 +26,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     catalogCacheSeconds: Number(env.CATALOG_CACHE_SECONDS ?? 60),
     stripeSecretKey: env.STRIPE_SECRET_KEY ?? '',
     stripeApiBase: env.STRIPE_API_BASE || undefined,
+    stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || undefined,
     recoveryDelaySeconds: Number(env.RECOVERY_DELAY_SECONDS ?? 60),
     recoveryIntervalMs: Number(env.RECOVERY_INTERVAL_MS ?? 15_000),
   };

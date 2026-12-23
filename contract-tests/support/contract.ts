@@ -1,3 +1,5 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { WEBHOOK_SECRET } from '@checkout/stack';
 import { BASE_PORT } from './global-setup';
 
 const PORTS = { legacy: BASE_PORT + 1, service: BASE_PORT + 2, stripe: BASE_PORT + 3 };
@@ -75,6 +77,19 @@ export async function cartWith(send: Send, items: [productId: number, quantity: 
   }
   if (coupon) await send('POST', `/api/carts/${body.id}/coupon`, { code: coupon });
   return body.id;
+}
+
+/** Delivers a webhook to the service the way Stripe would, unless told to spoil the signature. */
+export async function sendWebhook(type: string, object: object, options: { secret?: string; ageSeconds?: number } = {}): Promise<number> {
+  const body = JSON.stringify({ id: `evt_${randomUUID()}`, object: 'event', type, data: { object } });
+  const time = Math.floor(Date.now() / 1000) - (options.ageSeconds ?? 0);
+  const digest = createHmac('sha256', options.secret ?? WEBHOOK_SECRET).update(`${time}.${body}`).digest('hex');
+  const response = await fetch(`http://127.0.0.1:${PORTS.service}/api/webhooks/stripe`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'stripe-signature': `t=${time},v1=${digest}` },
+    body,
+  });
+  return response.status;
 }
 
 export async function stripeCharges(): Promise<{ id: string; amount: number; cartId: string }[]> {
