@@ -1,7 +1,8 @@
 # docker compose up --build, then use http://localhost:8080
 #
 # Payments go to the local Stripe stub. To use Stripe's test mode instead, set
-# STRIPE_SECRET_KEY=sk_test_… and STRIPE_API_BASE=https://api.stripe.com.
+# STRIPE_SECRET_KEY=sk_test_… and STRIPE_API_BASE=https://api.stripe.com,
+# and STRIPE_WEBHOOK_SECRET to the whsec_… that `stripe listen` prints.
 x-legacy: &legacy
   build: { context: ., dockerfile: docker/legacy.Dockerfile }
   environment: &legacy-env
@@ -35,6 +36,9 @@ services:
   stripe-stub:
     <<: *node
     command: node tools/stripe-stub/dist/main.js
+    environment:
+      WEBHOOK_URL: http://gateway:8080/api/webhooks/stripe
+      WEBHOOK_SECRET: whsec_stub
 
   # Rebuilds the demo database on every start.
   legacy-migrate:
@@ -58,6 +62,7 @@ services:
     environment:
       DATABASE_URL: postgres://checkout:checkout@postgres:5432/checkout
       REDIS_URL: redis://redis:6379
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_stub}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_stub}
       STRIPE_API_BASE: ${STRIPE_API_BASE:-http://stripe-stub:12111}
     depends_on:

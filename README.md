@@ -68,6 +68,6 @@ npm run replay      # about one minute
 ## Limits
 
 - There are no customer accounts. Anyone who knows a cart or order id can read it.
-- Refunds, webhooks and 3-D Secure are not covered. A card that needs extra
-  authentication is refused.
+- 3-D Secure is not covered. A card that needs extra authentication is refused.
+- Refunds are made in Stripe. A full refund shows up on the order; a partial one does not.
 - Both versions share one database. Splitting it would be the next step.
