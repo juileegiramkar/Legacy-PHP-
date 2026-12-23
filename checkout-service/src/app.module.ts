@@ -13,9 +13,11 @@ import { HealthController } from './health.controller';
 import { OrdersController } from './orders/orders.controller';
 import { OrdersService } from './orders/orders.service';
 import { PaymentsService } from './payments/payments.service';
+import { WebhooksController } from './webhooks/webhooks.controller';
+import { WebhooksService } from './webhooks/webhooks.service';
 
 @Module({
-  controllers: [CartsController, CheckoutController, OrdersController, HealthController],
+  controllers: [CartsController, CheckoutController, OrdersController, WebhooksController, HealthController],
   providers: [
     { provide: CONFIG, useFactory: () => loadConfig() },
     Database,
@@ -27,6 +29,7 @@ import { PaymentsService } from './payments/payments.service';
     PaymentsService,
     CheckoutService,
     RecoveryService,
+    WebhooksService,
   ],
 })
 export class AppModule {}

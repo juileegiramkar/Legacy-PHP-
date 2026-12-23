@@ -5,7 +5,7 @@ import { ErrorFilter } from './common/errors';
 import { CONFIG, type Config } from './config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn'] });
+  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn'], rawBody: true });
   app.useGlobalFilters(new ErrorFilter());
   app.enableShutdownHooks();
   const { port } = app.get<Config>(CONFIG);
