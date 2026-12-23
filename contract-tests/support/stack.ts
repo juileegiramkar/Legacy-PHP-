@@ -38,6 +38,8 @@ export async function startStack(): Promise<void> {
   const legacy = path.join(ROOT, 'legacy');
   execFileSync('php', ['artisan', 'migrate:fresh', '--seed', '--force', '--no-interaction'], { cwd: legacy, env: legacyEnv });
 
+  execFileSync('node', ['checkout-service/dist/database/migrate.js'], { cwd: ROOT, env: { ...process.env, DATABASE_URL } });
+
   run('node', ['tools/stripe-stub/dist/main.js'], ROOT, { ...process.env, PORT: String(PORTS.stripe) });
   const router = '../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php';
   run('php', ['-S', `127.0.0.1:${PORTS.legacy}`, router], path.join(legacy, 'public'), legacyEnv);
@@ -45,6 +47,10 @@ export async function startStack(): Promise<void> {
     ...process.env,
     PORT: String(PORTS.service),
     DATABASE_URL,
+    STRIPE_SECRET_KEY: 'sk_test_stub',
+    STRIPE_API_BASE: `http://127.0.0.1:${PORTS.stripe}`,
+    RECOVERY_DELAY_SECONDS: '3',
+    RECOVERY_INTERVAL_MS: '500',
   });
 
   await Promise.all([
