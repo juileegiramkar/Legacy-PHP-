@@ -69,6 +69,8 @@ class CatalogSeeder extends Seeder
         $coupon(['code' => 'SAVE10', 'type' => 'percent', 'value' => 10]);
         $coupon(['code' => 'ODD15', 'type' => 'percent', 'value' => 15.5]);
         $coupon(['code' => 'FIVEOFF', 'type' => 'fixed', 'value' => 5]);
+        // Takes a 129.39 cart to exactly 100.00, which floats make 99.99999999999999.
+        $coupon(['code' => 'EDGE', 'type' => 'fixed', 'value' => 29.39]);
         $coupon(['code' => 'BIGSPEND', 'type' => 'fixed', 'value' => 40, 'min_subtotal' => 200]);
         $coupon(['code' => 'EXPIRED', 'type' => 'percent', 'value' => 50, 'expires_at' => '2020-01-01 00:00:00']);
         $coupon(['code' => 'PAUSED', 'type' => 'percent', 'value' => 50, 'active' => false]);
