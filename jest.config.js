@@ -6,5 +6,13 @@ const project = (name, dir) => ({
 });
 
 module.exports = {
-  projects: [project('gateway', 'gateway')],
+  projects: [
+    project('gateway', 'gateway'),
+    project('service', 'checkout-service'),
+    {
+      ...project('contract', 'contract-tests'),
+      globalSetup: '<rootDir>/support/global-setup.ts',
+      globalTeardown: '<rootDir>/support/global-teardown.ts',
+    },
+  ],
 };

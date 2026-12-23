@@ -1,0 +1,76 @@
+import { PORTS } from './stack';
+
+export interface Reply {
+  status: number;
+  // The point of these tests is to compare whatever comes back.
+  body: any;
+}
+
+export type Send = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Reply>;
+export type Version = 'legacy' | 'service';
+
+export async function send(version: Version, ...[method, path, body, headers]: Parameters<Send>): Promise<Reply> {
+  const response = await fetch(`http://127.0.0.1:${PORTS[version]}${path}`, {
+    method,
+    headers: { accept: 'application/json', 'content-type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+/**
+ * Runs a scenario on PHP, on the service, and with its requests alternating
+ * between the two, then requires every reply to be the same. The alternating
+ * runs are what makes it safe to move one endpoint at a time: each version has
+ * to be able to continue what the other started.
+ */
+export async function expectSameContract(scenario: (send: Send) => Promise<unknown>): Promise<Reply[]> {
+  const [legacy, service, phpFirst, serviceFirst] = await Promise.all([
+    record(scenario, () => 'legacy'),
+    record(scenario, () => 'service'),
+    record(scenario, (i) => (i % 2 ? 'service' : 'legacy')),
+    record(scenario, (i) => (i % 2 ? 'legacy' : 'service')),
+  ]);
+  const runs = {
+    service,
+    'PHP first, then alternating': phpFirst,
+    'service first, then alternating': serviceFirst,
+  };
+  for (const [name, replies] of Object.entries(runs)) {
+    expect({ run: name, replies: replies.map(normalise) }).toEqual({ run: name, replies: legacy.map(normalise) });
+  }
+  return legacy;
+}
+
+async function record(scenario: (send: Send) => Promise<unknown>, pick: (index: number) => Version): Promise<Reply[]> {
+  const replies: Reply[] = [];
+  await scenario(async (...request) => {
+    const reply = await send(pick(replies.length), ...request);
+    replies.push(reply);
+    return reply;
+  });
+  return replies;
+}
+
+/** Hides the values that differ on every run: generated ids and timestamps. */
+function normalise(reply: Reply): Reply {
+  const text = JSON.stringify(reply.body, (key, value) => (key === 'id' && typeof value === 'number' ? '<id>' : value));
+  return {
+    status: reply.status,
+    body: JSON.parse(
+      text
+        .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>')
+        .replace(/pi_stub_\d+/g, '<payment>')
+        .replace(/"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"/g, '"<timestamp>"'),
+    ),
+  };
+}
+
+export async function cartWith(send: Send, items: [productId: number, quantity: number][], coupon?: string): Promise<string> {
+  const { body } = await send('POST', '/api/carts');
+  for (const [product_id, quantity] of items) {
+    await send('POST', `/api/carts/${body.id}/items`, { product_id, quantity });
+  }
+  if (coupon) await send('POST', `/api/carts/${body.id}/coupon`, { code: coupon });
+  return body.id;
+}
