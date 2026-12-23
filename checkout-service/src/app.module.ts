@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { Cache } from './cache/cache.service';
 import { CartsController } from './carts/carts.controller';
 import { CartsService } from './carts/carts.service';
 import { CatalogService } from './catalog/catalog.service';
@@ -18,6 +19,7 @@ import { PaymentsService } from './payments/payments.service';
   providers: [
     { provide: CONFIG, useFactory: () => loadConfig() },
     Database,
+    Cache,
     CatalogService,
     CartsService,
     QuotesService,

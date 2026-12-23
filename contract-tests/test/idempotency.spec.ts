@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cartWith, type Reply, send, type Send } from '../support/contract';
-import { PORTS } from '../support/stack';
+import { cartWith, type Reply, send, type Send, stripeCharges } from '../support/contract';
 
 /** What the service adds on top of the PHP contract: a retry never charges twice. */
 
@@ -15,11 +14,7 @@ const checkout = (cart_id: string, key?: string, payment_method = 'pm_card_visa'
     key === undefined ? {} : { 'idempotency-key': key },
   );
 
-async function chargesFor(cartId: string): Promise<{ id: string; amount: number }[]> {
-  const response = await fetch(`http://127.0.0.1:${PORTS.stripe}/stub/charges`);
-  const charges = (await response.json()) as { id: string; amount: number; cartId: string }[];
-  return charges.filter((charge) => charge.cartId === cartId);
-}
+const chargesFor = async (cartId: string) => (await stripeCharges()).filter((charge) => charge.cartId === cartId);
 
 const cartStatus = async (cart: string) => (await service('GET', `/api/carts/${cart}`)).body.status;
 const statuses = (replies: Reply[]) => replies.map((reply) => reply.status).sort();

@@ -1,5 +1,3 @@
-import { stopStack } from './stack';
-
 export default async function teardown(): Promise<void> {
-  stopStack();
+  globalThis.__stack?.stop();
 }
