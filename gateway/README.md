@@ -17,6 +17,8 @@ Flags live in Redis and take effect within a second. Each response carries
   records which version handled it, and retries go back there even if the flag
   has moved. If the pin cannot be read, the gateway answers 503 rather than risk
   a second charge.
+- **Stripe webhooks always go to the service.** PHP has no endpoint for them, so
+  there is no flag.
 - **Reads fall back to PHP** if the service cannot be reached. Writes do not,
   because the service may already have acted on them.
 

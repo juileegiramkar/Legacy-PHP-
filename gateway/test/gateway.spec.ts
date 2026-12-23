@@ -77,6 +77,13 @@ describe('gateway', () => {
     expect(seen[0]!.url).toBe(`/api/checkout/${CART}/quote?state=CA`);
   });
 
+  it('sends Stripe webhooks to the service whatever the flags say, byte for byte', async () => {
+    const body = '{ "id":"evt_1",  "amount":1.0 }';
+    const response = await fetch(`${url}/api/webhooks/stripe`, { method: 'POST', body });
+    expect(response.headers.get('x-served-by')).toBe('service');
+    expect(seen[0]!.body).toBe(body);
+  });
+
   it('passes the status, body and headers through unchanged', async () => {
     const response = await checkout();
     expect(response.status).toBe(201);
