@@ -1,6 +1,7 @@
 import { createStripeStub } from './server';
 
-const port = Number(process.env.PORT ?? 12111);
-createStripeStub({ latencyMs: Number(process.env.STUB_LATENCY_MS ?? 0) }).listen(port, () =>
-  console.log(`stripe stub listening on ${port}`),
-);
+const { PORT = '12111', STUB_LATENCY_MS = '0', WEBHOOK_URL, WEBHOOK_SECRET } = process.env;
+createStripeStub({
+  latencyMs: Number(STUB_LATENCY_MS),
+  webhook: WEBHOOK_URL && WEBHOOK_SECRET ? { url: WEBHOOK_URL, secret: WEBHOOK_SECRET } : undefined,
+}).listen(Number(PORT), () => console.log(`stripe stub listening on ${PORT}`));
