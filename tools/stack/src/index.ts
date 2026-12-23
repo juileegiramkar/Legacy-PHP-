@@ -12,6 +12,8 @@ export interface StackOptions {
   phpWorkers?: number;
   /** Have the Stripe stub report payments through the gateway as webhooks too. */
   webhooks?: boolean;
+  /** How long the Stripe stub takes to answer. At once, unless set. */
+  stripeLatencyMs?: number;
   /** Extra settings for the service. */
   serviceEnv?: Record<string, string>;
   redisUrl?: string;
@@ -94,6 +96,7 @@ export async function startServers(options: StackOptions): Promise<Stack> {
   run('node', ['tools/stripe-stub/dist/main.js'], ROOT, {
     ...process.env,
     PORT: String(basePort + 3),
+    STUB_LATENCY_MS: String(options.stripeLatencyMs ?? 0),
     ...(options.webhooks && { WEBHOOK_URL: `${urls.gateway}/api/webhooks/stripe`, WEBHOOK_SECRET }),
   });
   run(
