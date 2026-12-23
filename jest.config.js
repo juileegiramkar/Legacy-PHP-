@@ -10,6 +10,10 @@ module.exports = {
     project('gateway', 'gateway'),
     project('service', 'checkout-service'),
     {
+      ...project('demo', 'demo'),
+      moduleNameMapper: { '^@checkout/gateway/dist/(.*)$': `${__dirname}/gateway/src/$1` },
+    },
+    {
       ...project('contract', 'contract-tests'),
       globalSetup: '<rootDir>/support/global-setup.ts',
       globalTeardown: '<rootDir>/support/global-teardown.ts',

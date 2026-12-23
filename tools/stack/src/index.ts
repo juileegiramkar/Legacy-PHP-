@@ -5,13 +5,18 @@ const ROOT = path.resolve(__dirname, '../../..');
 
 export interface StackOptions {
   database: string;
-  /** The servers listen on basePort … basePort + 3. */
+  /**
+   * The servers listen on basePort … basePort + 3. Keep it below 32768: Linux
+   * uses higher ports for outgoing connections, and holds them for a while.
+   */
   basePort: number;
   /** Load the 500k-row trading history as well as the fixed catalogue. */
   history?: boolean;
   phpWorkers?: number;
   /** Have the Stripe stub report payments through the gateway as webhooks too. */
   webhooks?: boolean;
+  /** How long the Stripe stub takes to answer. At once, unless set. */
+  stripeLatencyMs?: number;
   /** Extra settings for the service. */
   serviceEnv?: Record<string, string>;
   redisUrl?: string;
@@ -79,10 +84,15 @@ export async function startServers(options: StackOptions): Promise<Stack> {
   const url = (offset: number) => `http://127.0.0.1:${basePort + offset}`;
   const urls = { gateway: url(0), legacy: url(1), service: url(2), stripe: url(3) };
   const children: ChildProcess[] = [];
+  let errors = '';
 
   const run = (command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) => {
     const output = process.env.DEBUG_STACK ? 'inherit' : 'ignore';
-    children.push(spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', output, output] }));
+    // PHP logs every request to stderr, so only the Node servers' is worth keeping.
+    const errorOutput = output === 'ignore' && command === 'node' ? 'pipe' : output;
+    const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', output, errorOutput] });
+    child.stderr?.on('data', (chunk) => (errors = (errors + chunk).slice(-2000)));
+    children.push(child);
   };
   const stop = () => {
     for (const child of children) {
@@ -94,6 +104,7 @@ export async function startServers(options: StackOptions): Promise<Stack> {
   run('node', ['tools/stripe-stub/dist/main.js'], ROOT, {
     ...process.env,
     PORT: String(basePort + 3),
+    STUB_LATENCY_MS: String(options.stripeLatencyMs ?? 0),
     ...(options.webhooks && { WEBHOOK_URL: `${urls.gateway}/api/webhooks/stripe`, WEBHOOK_SECRET }),
   });
   run(
@@ -129,7 +140,7 @@ export async function startServers(options: StackOptions): Promise<Stack> {
     ]);
   } catch (error) {
     stop();
-    throw error;
+    throw new Error(`${(error as Error).message}\n${errors}`);
   }
   return { urls, databaseUrl: databaseUrl(database), redisUrl, stop };
 }

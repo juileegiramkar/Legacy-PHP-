@@ -35,7 +35,7 @@ const STEPS: { name: string; flags: Record<string, number> }[] = [
 async function main() {
   resetDatabase(DATABASE, true);
   migrateService(DATABASE);
-  const stack = await startServers({ database: DATABASE, basePort: 38000, webhooks: true, redisUrl: 'redis://127.0.0.1:6379/3' });
+  const stack = await startServers({ database: DATABASE, basePort: 29000, webhooks: true, redisUrl: 'redis://127.0.0.1:6379/3' });
   const db = new Client({ connectionString: databaseUrl(DATABASE) });
   await db.connect();
   const setFlags = async (flags: Record<string, number>) => {

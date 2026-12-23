@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Checkout migration demo</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>One shop, two checkouts</h1>
+  <p>Shop as a customer and see whether the old PHP app or the new TypeScript service answers each request. Move traffic between them whenever you like.</p>
+</header>
+
+<main>
+  <div class="shop">
+    <section aria-labelledby="products-title">
+      <h2 id="products-title">Products</h2>
+      <ul id="products"></ul>
+    </section>
+
+    <section aria-labelledby="cart-title">
+      <h2 id="cart-title">Cart</h2>
+      <ul id="lines"></ul>
+      <div class="fields">
+        <label>Ship to
+          <select id="state">
+            <option value="CA">California</option>
+            <option value="NY">New York</option>
+            <option value="TX">Texas</option>
+            <option value="WA">Washington</option>
+          </select>
+        </label>
+        <label>Coupon
+          <select id="coupon">
+            <option value="">None</option>
+            <option value="SAVE10">SAVE10, 10% off</option>
+            <option value="FIVEOFF">FIVEOFF, $5 off</option>
+            <option value="BIGSPEND">BIGSPEND, $40 off over $200</option>
+            <option value="EXPIRED">EXPIRED, no longer valid</option>
+          </select>
+        </label>
+      </div>
+      <dl id="totals"></dl>
+    </section>
+
+    <section aria-labelledby="pay-title">
+      <h2 id="pay-title">Pay</h2>
+      <label>Test card
+        <select id="card">
+          <option value="pm_card_visa">Visa that works</option>
+          <option value="pm_stub_drop_1" data-stub>Visa, but Stripe’s answer gets lost</option>
+          <option value="pm_card_visa_chargeDeclined">Declined card</option>
+          <option value="pm_card_authenticationRequired">Card that needs extra authentication</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button id="pay" class="main">Pay</button>
+        <button id="pay-five">Pay 5 times at once</button>
+        <button id="new-cart">New cart</button>
+      </div>
+      <div id="result" role="status"></div>
+    </section>
+  </div>
+
+  <div class="traffic">
+    <section aria-labelledby="flags-title">
+      <h2 id="flags-title">Who answers</h2>
+      <div class="actions" id="presets">
+        <button data-preset="php">All PHP</button>
+        <button data-preset="reads">Reads on the service</button>
+        <button data-preset="service">All service</button>
+      </div>
+      <details>
+        <summary>Move one endpoint at a time</summary>
+        <div id="flags"></div>
+      </details>
+      <p class="note">Changes take about a second. A cart that has tried to pay keeps paying through the version it started with.</p>
+    </section>
+
+    <section class="lanes" aria-label="Requests">
+      <h2 class="php">PHP <output id="count-legacy">0</output></h2>
+      <h2 class="service">Service <output id="count-service">0</output></h2>
+      <ol id="log"></ol>
+    </section>
+  </div>
+</main>
+
+<footer>Payments are pretend. Nothing here charges a real card.</footer>
+<script src="/app.js"></script>
+</body>
+</html>

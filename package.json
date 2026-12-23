@@ -10,16 +10,18 @@
     "contract-tests",
     "tools/stripe-stub",
     "tools/stack",
-    "tools/replay"
+    "tools/replay",
+    "demo"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test:unit && npm run test:contract",
-    "test:unit": "jest --silent --selectProjects gateway service",
+    "test:unit": "jest --silent --selectProjects gateway service demo",
     "test:contract": "npm run build && jest --silent --selectProjects contract",
     "flag": "node gateway/dist/cli.js",
     "bench": "npm run build && node tools/replay/dist/bench.js",
-    "replay": "npm run build && node tools/replay/dist/cutover.js"
+    "replay": "npm run build && node tools/replay/dist/cutover.js",
+    "demo": "npm run build && node demo/dist/local.js"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
