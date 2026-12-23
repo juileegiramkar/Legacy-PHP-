@@ -30,7 +30,13 @@ Traffic is generated and Stripe is a local stub in both measurements.
 docker compose up --build
 ```
 
-Then, in another terminal:
+Open <http://localhost:8081> for the [demo page](demo/README.md): fill a cart, pay
+with a test card, and move traffic between the two versions. Paying five times at
+once shows why the checkout had to be replaced.
+
+![The demo after paying five times at once through PHP](docs/demo.png)
+
+Or use the API directly:
 
 ```bash
 curl -i -X POST http://localhost:8080/api/carts     # X-Served-By: legacy
@@ -46,12 +52,13 @@ Needs Node 22, PHP 8.3 with Composer, PostgreSQL 16 and Redis 7, with a
 ```bash
 npm install
 composer install --working-dir=legacy
-for db in checkout_test checkout_contract checkout_bench checkout_replay; do createdb "$db"; done
+for db in checkout_test checkout_contract checkout_bench checkout_replay checkout_demo; do createdb "$db"; done
 
 (cd legacy && php artisan test)
 npm test            # unit and contract tests
 npm run bench       # about five minutes
 npm run replay      # about one minute
+npm run demo        # the demo page, without Docker
 ```
 
 ## What is where
@@ -62,6 +69,7 @@ npm run replay      # about one minute
 | [`gateway`](gateway/README.md) | routing, flags and checkout pinning |
 | [`checkout-service`](checkout-service/README.md) | the replacement, and how retries stay safe |
 | [`contract-tests`](contract-tests/README.md) | the same scenarios against both versions |
+| [`demo`](demo/README.md) | the demo page |
 | `tools` | Stripe stub, benchmark, cutover replay |
 | [`docs/cutover.md`](docs/cutover.md) | how to move traffic, and how to go back |
 
