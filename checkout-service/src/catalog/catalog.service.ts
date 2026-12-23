@@ -103,9 +103,10 @@ export class CatalogService {
       : null;
   }
 
+  /** Orders still being paid for count too, so a limit holds while payments are in flight. */
   private async redemptions(code: string, db: Queryable): Promise<number> {
     const { rows } = await db.query<{ used: string }>(
-      `SELECT count(*) AS used FROM orders WHERE coupon_code = $1 AND status = 'paid'`,
+      `SELECT count(*) AS used FROM orders WHERE coupon_code = $1 AND status IN ('paid', 'pending')`,
       [code],
     );
     return Number(rows[0]!.used);
