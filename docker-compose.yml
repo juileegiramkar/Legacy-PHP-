@@ -1,0 +1,75 @@
+# docker compose up --build, then use http://localhost:8080
+#
+# Payments go to the local Stripe stub. To use Stripe's test mode instead, set
+# STRIPE_SECRET_KEY=sk_test_… and STRIPE_API_BASE=https://api.stripe.com.
+x-legacy: &legacy
+  build: { context: ., dockerfile: docker/legacy.Dockerfile }
+  environment: &legacy-env
+    APP_ENV: local
+    # Only for local use. Generate a real one with `php artisan key:generate --show`.
+    APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_DATABASE: checkout
+    DB_USERNAME: checkout
+    DB_PASSWORD: checkout
+    CACHE_STORE: array
+    SESSION_DRIVER: array
+    STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_stub}
+    STRIPE_API_BASE: ${STRIPE_API_BASE:-http://stripe-stub:12111}
+
+x-node: &node
+  build: { context: ., dockerfile: docker/node.Dockerfile }
+
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: checkout, POSTGRES_PASSWORD: checkout, POSTGRES_DB: checkout }
+    healthcheck: { test: pg_isready -U checkout, interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:7
+    healthcheck: { test: redis-cli ping, interval: 2s, retries: 30 }
+
+  stripe-stub:
+    <<: *node
+    command: node tools/stripe-stub/dist/main.js
+
+  # Rebuilds the demo database on every start.
+  legacy-migrate:
+    <<: *legacy
+    command: php artisan migrate:fresh --seed --force
+    depends_on: { postgres: { condition: service_healthy } }
+
+  service-migrate:
+    <<: *node
+    command: node checkout-service/dist/database/migrate.js
+    environment: { DATABASE_URL: postgres://checkout:checkout@postgres:5432/checkout }
+    depends_on: { legacy-migrate: { condition: service_completed_successfully } }
+
+  legacy:
+    <<: *legacy
+    depends_on: { service-migrate: { condition: service_completed_successfully } }
+
+  service:
+    <<: *node
+    command: node checkout-service/dist/main.js
+    environment:
+      DATABASE_URL: postgres://checkout:checkout@postgres:5432/checkout
+      REDIS_URL: redis://redis:6379
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_stub}
+      STRIPE_API_BASE: ${STRIPE_API_BASE:-http://stripe-stub:12111}
+    depends_on:
+      service-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  gateway:
+    <<: *node
+    command: node gateway/dist/main.js
+    environment:
+      REDIS_URL: redis://redis:6379
+      LEGACY_URL: http://legacy
+      SERVICE_URL: http://service:3000
+    ports: ["8080:8080"]
+    depends_on: [legacy, service]
