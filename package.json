@@ -6,11 +6,15 @@
   },
   "workspaces": [
     "gateway",
+    "checkout-service",
+    "contract-tests",
     "tools/stripe-stub"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "test": "jest --silent",
+    "test": "npm run test:unit && npm run test:contract",
+    "test:unit": "jest --silent --selectProjects gateway service",
+    "test:contract": "npm run build && jest --silent --selectProjects contract",
     "flag": "node gateway/dist/cli.js"
   },
   "devDependencies": {
