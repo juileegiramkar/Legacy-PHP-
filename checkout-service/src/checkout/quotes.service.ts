@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type Cart, CartsService } from '../carts/carts.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { apiError } from '../common/errors';
-import { Database, type Queryable } from '../database/database.service';
+import type { Queryable } from '../database/database.service';
 import { formatCents } from '../pricing/money';
 import { priceCart, type Quote, subtotalOf } from '../pricing/pricing';
 
@@ -14,7 +14,6 @@ export interface StockedQuote extends Quote {
 @Injectable()
 export class QuotesService {
   constructor(
-    private readonly db: Database,
     private readonly carts: CartsService,
     private readonly catalog: CatalogService,
   ) {}
@@ -33,16 +32,16 @@ export class QuotesService {
     };
   }
 
-  async price(cart: Cart, state: string, db: Queryable = this.db): Promise<StockedQuote> {
-    const items = await this.carts.items(cart.id, db);
+  async price(cart: Cart, state: string, tx?: Queryable): Promise<StockedQuote> {
+    const items = await this.carts.items(cart.id, tx);
     if (items.length === 0) throw apiError(422, 'Cart is empty.');
 
     // One at a time: inside a transaction these share a single connection.
-    const coupon = await this.catalog.usableCoupon(cart.coupon_code, subtotalOf(items), db);
-    const rates = await this.catalog.taxRates(state, db);
+    const coupon = await this.catalog.usableCoupon(cart.coupon_code, subtotalOf(items), tx);
+    const rates = await this.catalog.taxRates(state, tx);
     const stock = await this.catalog.stock(
       items.map((item) => item.product.id),
-      db,
+      tx,
     );
     const short = items.filter((item) => (stock.get(item.product.id) ?? 0) < item.quantity);
     return { ...priceCart(items, coupon, rates), shortages: new Set(short.map((item) => item.product.id)) };

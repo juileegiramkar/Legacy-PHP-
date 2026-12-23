@@ -111,15 +111,15 @@ export class CartsService {
     return cart;
   }
 
-  async items(cartId: string, db: Queryable = this.db): Promise<CartItem[]> {
-    const { rows } = await db.query<{ id: string; product_id: string; quantity: number }>(
+  async items(cartId: string, tx?: Queryable): Promise<CartItem[]> {
+    const { rows } = await (tx ?? this.db).query<{ id: string; product_id: string; quantity: number }>(
       'SELECT id, product_id, quantity FROM cart_items WHERE cart_id = $1 ORDER BY id',
       [cartId],
     );
     if (rows.length === 0) return [];
     const products = await this.catalog.products(
       rows.map((row) => Number(row.product_id)),
-      db,
+      tx,
     );
     return rows.map((row) => {
       const product = products.get(Number(row.product_id));
