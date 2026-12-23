@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+**/.env
+.git
+legacy/vendor
+legacy/storage/logs/*
+legacy/bootstrap/cache/*.php

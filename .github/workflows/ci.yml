@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PGHOST: 127.0.0.1
+  PGUSER: checkout
+  PGPASSWORD: checkout
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: checkout, POSTGRES_PASSWORD: checkout, POSTGRES_DB: checkout_test }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U checkout" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.3', extensions: pdo_pgsql, tools: composer }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+
+      - name: Install
+        run: |
+          npm ci
+          composer install --working-dir=legacy --no-interaction --prefer-dist
+          cp legacy/.env.example legacy/.env
+      - name: Create test databases
+        run: for name in checkout_contract checkout_replay; do createdb "$name"; done
+
+      - name: PHP style
+        run: legacy/vendor/bin/pint --test legacy
+      - name: PHP tests
+        run: php artisan test
+        working-directory: legacy
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Contract tests
+        run: npm run test:contract
+      - name: Cutover replay
+        run: npm run replay
+        env: { SESSIONS_PER_STEP: 25 }
